@@ -26,91 +26,151 @@ const adapter = new TemperatureAdapter(sensor);
 console.log(adapter.getCelsius());
 
 // Strategy
-interface SortStrategy {
-    sort(data: number[]): number[];
+interface DiscountStrategy {
+    calculate(price: number): number;
 }
 
-class AscendingSort implements SortStrategy {
-    sort(data: number[]): number[] {
-        return [...data].sort((a, b) => a - b);
+class NoDiscount implements DiscountStrategy {
+    calculate(price: number): number {
+        return price;
     }
 }
 
-class DescendingSort implements SortStrategy {
-    sort(data: number[]): number[] {
-        return [...data].sort((a, b) => b - a);
+class PercentDiscount implements DiscountStrategy {
+    private percent: number;
+    constructor(percent: number) { this.percent = percent; }
+
+    calculate(price: number): number {
+        return price * (1 - this.percent / 100);
     }
 }
 
-class DataProcessor {
-  private strategy: SortStrategy;
+class FixedDiscount implements DiscountStrategy {
+    private amount: number;
+    constructor(amount: number) { this.amount = amount; }
 
-  constructor(strategy: SortStrategy) {
-    this.strategy = strategy;
-  }
-
-  setStrategy(strategy: SortStrategy): void {
-    this.strategy = strategy;
-  }
-
-  process(data: number[]): number[] {
-    return this.strategy.sort(data);
-  }
+    calculate(price: number): number {
+        return Math.max(0, price - this.amount);
+    }
 }
 
-const processor = new DataProcessor(new AscendingSort());
-console.log(processor.process([3, 1, 4, 1, 5]));
-processor.setStrategy(new DescendingSort());
-console.log(processor.process([3, 1, 4, 1, 5])); 
+class BulkDiscount implements DiscountStrategy {
+    private threshold: number;
+    private discountPercent: number;
+
+    constructor(threshold: number, discountPercent: number) {
+        this.threshold = threshold;
+        this.discountPercent = discountPercent;
+    }
+
+    calculate(price: number): number {
+        if (price >= this.threshold) {
+            return price * (1 - this.discountPercent / 100);
+        }
+        return price;
+    }
+}
+
+class ShoppingCart {
+    private strategy: DiscountStrategy;
+    private items: number[] = [];
+
+    constructor(strategy: DiscountStrategy) {
+        this.strategy = strategy;
+    }
+
+    setStrategy(strategy: DiscountStrategy): void {
+        this.strategy = strategy;
+    }
+
+    addItem(price: number): void {
+        this.items.push(price);
+    }
+
+    checkout(): void {
+        const total = this.items.reduce((sum, p) => sum + p, 0);
+        const final = this.strategy.calculate(total);
+        console.log(`Итого: ${total} руб. -> После скидки: ${final} руб.`);
+    }
+}
+
+const cart = new ShoppingCart(new NoDiscount());
+cart.addItem(1000);
+cart.addItem(2000);
+cart.checkout();
+
+cart.setStrategy(new PercentDiscount(10));
+cart.checkout();
+
+cart.setStrategy(new BulkDiscount(2500, 15));
+cart.checkout();
 
 // Observer
-interface Observer {
-    update(event: string): void;
+interface SmartDevice {
+  trigger(event: string): void;
 }
 
-class EventEmitter {
-    private observers: Observer[] = [];
+class MotionSensor {
+  private devices: SmartDevice[] = [];
+  private location: string;
 
-    attach(observer: Observer): void {
-        this.observers.push(observer);
-    }
+  constructor(location: string) {
+    this.location = location;
+  }
 
-    detach(observer: Observer): void {
-        this.observers = this.observers.filter(o => o !== observer);
-    }
+  addDevice(device: SmartDevice): void {
+    this.devices.push(device);
+  }
 
-    private notify(event: string): void {
-        for (const observer of this.observers) {
-        observer.update(event);
-        }
-    }
+  removeDevice(device: SmartDevice): void {
+    this.devices = this.devices.filter(d => d !== device);
+  }
 
-    triggerEvent(event: string): void {
-        console.log(`[Subject] Событие: ${event}`);
-        this.notify(event);
+  detect(): void {
+    const event = `движение в "${this.location}"`;
+    console.log(`\nДатчик обнаружил: ${event}`);
+    for (const device of this.devices) {
+      device.trigger(event);
     }
+  }
 }
 
-class Logger implements Observer {
-    update(event: string): void {
-        console.log(`[Logger] Получено: ${event}`);
-    }
+class SmartLight implements SmartDevice {
+  private room: string;
+  constructor(room: string) { this.room = room; }
+
+  trigger(event: string): void {
+    console.log(`Свет в "${this.room}" включён (${event})`);
+  }
 }
 
-class Auditor implements Observer {
-    update(event: string): void {
-        console.log(`[Auditor] Аудит события: ${event}`);
-    }
+class SecurityCamera implements SmartDevice {
+  trigger(event: string): void {
+    console.log(`Камера начала запись: ${event}`);
+  }
 }
 
+class AlarmSystem implements SmartDevice {
+  private armed: boolean;
+  constructor(armed: boolean) { this.armed = armed; }
 
-const emitter = new EventEmitter();
-const logger = new Logger();
-const auditor = new Auditor();
+  trigger(event: string): void {
+    if (this.armed) {
+      console.log(`Зафиксировано: ${event}`);
+    } else {
+      console.log(`Сигнализация отключена, событие проигнорировано`);
+    }
+  }
+}
 
-emitter.attach(logger);
-emitter.attach(auditor);
-emitter.triggerEvent("user_login");
+const msensor = new MotionSensor("коридор");
 
-emitter.detach(auditor);
-emitter.triggerEvent("user_logout");
+const light = new SmartLight("коридор");
+const camera = new SecurityCamera();
+const alarm = new AlarmSystem(true);
+
+msensor.addDevice(light);
+msensor.addDevice(camera);
+msensor.addDevice(alarm);
+
+msensor.detect();
