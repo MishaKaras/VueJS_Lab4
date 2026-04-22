@@ -50,7 +50,7 @@ class FixedDiscount implements DiscountStrategy {
     constructor(amount: number) { this.amount = amount; }
 
     calculate(price: number): number {
-        return Math.max(0, price - this.amount);
+        return Math.max(1, price - this.amount);
     }
 }
 
@@ -103,6 +103,9 @@ cart.setStrategy(new PercentDiscount(10));
 cart.checkout();
 
 cart.setStrategy(new BulkDiscount(2500, 15));
+cart.checkout();
+
+cart.setStrategy(new FixedDiscount(300));
 cart.checkout();
 
 // Observer
